@@ -66,8 +66,31 @@ cloudflare/worker.js      (참고용 — Worker에 붙여넣을 코드)
 ## 5) 사용
 
 - 🏠 홈: **📊 오늘 결과 보기** 버튼
+- 🏠 홈: **⚡ 지금 새로고침** — GitHub Actions를 즉시 실행해서 지금 시각 데이터로 다시 계산 (1~3분)
 - 📊 리포트: **🔄 리포트 불러오기** (코드 전체 출력)
 - 💬 대화: 질문 입력 → 딥시크가 `memory.md`(우리 프레임워크) + 오늘 데이터를 근거로 답변
+
+## 6) ⚡ 지금 새로고침 기능 켜기 (선택)
+
+앱의 ⚡ 버튼이 GitHub Actions를 즉시 깨우도록, Worker에 GitHub 토큰을 넣습니다.
+
+1. **GitHub 토큰 만들기**
+   - github.com → 오른쪽 위 프로필 → **Settings** → 맨 아래 **Developer settings**
+   - **Personal access tokens → Fine-grained tokens** → **Generate new token**
+   - Repository access: **Only select repositories** → `sox-app`
+   - Permissions → Repository permissions → **Actions: Read and write** (나머지는 그대로)
+   - **Generate token** → 나오는 토큰을 **복사** (다시 못 봅니다!)
+2. **Cloudflare Worker에 변수 추가**
+   - Worker → **Settings** → **Variables and Secrets** → **Add**
+   - `GITHUB_TOKEN` (Type: **Secret**) = 방금 만든 토큰
+   - `GITHUB_OWNER` (Text) = 본인 GitHub 아이디
+   - `GITHUB_REPO` (Text) = `sox-app`
+   - (선택) `GITHUB_WORKFLOW` = `daily.yml`, `GITHUB_BRANCH` = `main`
+3. **Worker 코드 교체** — `cloudflare/worker.js`의 새 코드를 Worker **Edit code**에 붙여넣고 **Deploy**
+4. **GitHub 파일 교체** — `sox_master.py`(generatedAt 추가)와 `docs/index.html`(⚡ 버튼)을 새 파일로 업로드
+
+이제 앱 홈에서 **⚡ 지금 새로고침**을 누르면 1~3분 뒤 새 결과로 바뀝니다.
+(하루에 몇 번씩 누르면 Actions 무료 시간을 쓰니 적당히 쓰세요.)
 
 ## 참고
 

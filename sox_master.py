@@ -1532,6 +1532,7 @@ try:
     _vix_now_out = latest.get("VIX", np.nan)
     _report = {
         "updated": str(CURRENT_DATE.date()),
+        "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "price": round(CURRENT_PRICE, 1),
         "trough2": round(TROUGH_2_PRICE, 1),
         "elapsed": int(elapsed), "rallyDaysEst": int(rally_days_est),

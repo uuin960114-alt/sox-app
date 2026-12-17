@@ -101,6 +101,8 @@
   <main>
     <section id="tab-home" class="tab">
       <button id="btnLoad" class="big-btn">📊 오늘 결과 보기</button>
+      <button id="btnRefresh" class="btn" style="width:100%;margin-top:8px">⚡ 지금 새로고침 (지금 시각 데이터로 다시 계산)</button>
+      <div id="refreshStatus" class="sub" style="text-align:center;min-height:18px"></div>
       <div id="homeOut"></div>
     </section>
 
@@ -267,8 +269,40 @@ function showTab(name){
   }
 }
 
+async function refreshNow(){
+  const ep = (state.endpoint || "").trim().replace(/\/+$/, "");
+  const status = $("#refreshStatus");
+  if(!ep){ alert("💬 대화 탭 상단에 Worker URL을 입력하고 저장하세요"); return; }
+  const btn = $("#btnRefresh");
+  const before = state.report?.generatedAt || "";
+  btn.disabled = true;
+  status.textContent = "⏳ 새 분석 요청 중...";
+  try{
+    const r = await fetch(ep + "/refresh", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    const j = await r.json().catch(() => ({}));
+    if(!r.ok || !j.ok) throw new Error(j.error || ("HTTP " + r.status));
+    for(let i = 1; i <= 48; i++){
+      await new Promise(res => setTimeout(res, 5000));
+      status.textContent = `⏳ 분석 중... ${i*5}초`;
+      const t = await fetch("latest.json?ts=" + Date.now(), { cache: "no-store" }).then(x => x.ok ? x.json() : null).catch(() => null);
+      if(t && t.generatedAt && t.generatedAt !== before){
+        state.report = t;
+        renderHome();
+        status.textContent = `✅ 갱신 완료 (${t.generatedAt})`;
+        btn.disabled = false;
+        return;
+      }
+    }
+    status.textContent = "⚠️ 4분 내에 갱신되지 않았습니다 — GitHub Actions 탭을 확인하세요";
+  }catch(e){
+    status.textContent = "❌ 새로고침 실패: " + e.message;
+  }
+  btn.disabled = false;
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   $("#btnLoad").addEventListener("click", loadReport);
+  $("#btnRefresh").addEventListener("click", refreshNow);
   $("#btnReport").addEventListener("click", loadReportText);
   $$(".nav-btn").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
   $("#btnSend").addEventListener("click", sendChat);

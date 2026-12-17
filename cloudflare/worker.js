@@ -28,6 +28,34 @@ export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     if (request.method !== "POST") return json({ error: "POST only" }, 405);
+
+    // v32.2: 지금 새로고침 — GitHub Actions를 깨워서 다시 계산시킨다
+    const url = new URL(request.url);
+    if (url.pathname === "/refresh") {
+      if (!env.GITHUB_TOKEN || !env.GITHUB_OWNER || !env.GITHUB_REPO) {
+        return json({ error: "GITHUB_TOKEN / GITHUB_OWNER / GITHUB_REPO secret이 필요합니다" }, 500);
+      }
+      try {
+        const r = await fetch(
+          `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/actions/workflows/${env.GITHUB_WORKFLOW || "daily.yml"}/dispatches`,
+          {
+            method: "POST",
+            headers: {
+              "Accept": "application/vnd.github+json",
+              "Authorization": `Bearer ${env.GITHUB_TOKEN}`,
+              "X-GitHub-Api-Version": "2022-11-28",
+              "User-Agent": "sox-worker",
+            },
+            body: JSON.stringify({ ref: env.GITHUB_BRANCH || "main" }),
+          }
+        );
+        if (!r.ok) return json({ error: `GitHub workflow dispatch 실패 (${r.status})` }, 502);
+        return json({ ok: true });
+      } catch (e) {
+        return json({ error: String(e) }, 500);
+      }
+    }
+
     if (!env.DEEPSEEK_API_KEY) return json({ error: "DEEPSEEK_API_KEY secret이 설정되지 않음" }, 500);
 
     let body;
