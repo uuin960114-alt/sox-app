@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SOX">
+<title>SOX 대시보드</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root{
+    --bg:#0b0f14; --bg2:#111823; --card:#141c27; --line:#223044;
+    --txt:#e6edf3; --sub:#8b98a9; --acc:#39d398; --acc2:#4da3ff;
+    --warn:#ffb454; --bad:#ff6b6b;
+    --safe-b: env(safe-area-inset-bottom, 0px);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;
+    font-size:15px;line-height:1.45}
+  #app{max-width:680px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column}
+  header{padding:14px 16px 10px;border-bottom:1px solid var(--line);background:rgba(11,15,20,.92);
+    position:sticky;top:0;z-index:10;backdrop-filter:blur(8px)}
+  .title{font-weight:800;font-size:17px;letter-spacing:.2px}
+  .meta{font-size:12px;color:var(--sub);margin-top:3px}
+  main{flex:1;padding:12px 12px calc(76px + var(--safe-b));}
+  .tab{animation:fade .15s ease}
+  .hidden{display:none !important}
+  @keyframes fade{from{opacity:.4}to{opacity:1}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:10px 0}
+  .card-title{font-size:12px;letter-spacing:.4px;color:var(--sub);font-weight:700;text-transform:uppercase;margin-bottom:8px}
+  .card-body{font-size:14px}
+  .big{font-size:30px;font-weight:800;letter-spacing:-.5px}
+  .sub{color:var(--sub);font-size:12.5px;margin:4px 0}
+  .kv{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px dashed #1d2a3a}
+  .kv:last-child{border-bottom:0}
+  .kv span{color:var(--sub);font-size:13px}
+  .kv b{font-weight:700}
+  .bars{margin-top:10px}
+  .brow{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:12px}
+  .blabel{width:44px;color:var(--sub)}
+  .btrack{flex:1;height:8px;background:#1a2534;border-radius:99px;overflow:hidden}
+  .bfill{height:100%;background:var(--acc2);border-radius:99px}
+  .bpct{width:40px;text-align:right;color:var(--txt)}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{font-size:12px;padding:3px 8px;border-radius:99px;border:1px solid var(--line)}
+  .chip.on{border-color:#2e7d5f;background:#0f2a20;color:#7de8b7}
+  .chip.off{opacity:.55}
+  .muted{color:var(--sub)}
+  .muted,.card ul{margin:2px 0}
+  .card ul{padding-left:18px}
+  .card li{margin:2px 0}
+  .tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+  .tbl th,.tbl td{padding:5px 4px;border-bottom:1px solid #1c2836;text-align:right}
+  .tbl th:first-child,.tbl td:first-child{text-align:left}
+  .tbl th{color:var(--sub);font-weight:600}
+  pre.ai{white-space:pre-wrap;word-break:break-word;font-size:13px;margin:0;color:#d6e0eb}
+  .big-btn{width:100%;padding:18px 14px;border:0;border-radius:16px;font-size:17px;font-weight:800;
+    color:#04231a;background:linear-gradient(135deg,#39d398,#26b3a0);cursor:pointer;
+    box-shadow:0 8px 22px rgba(57,211,152,.18)}
+  .big-btn:disabled{opacity:.7}
+  .btn{background:#1c2836;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:13px;cursor:pointer}
+  .btn.primary{background:linear-gradient(135deg,#39d398,#26b3a0);color:#04231a;border:0;font-weight:700}
+  .row{display:flex;gap:8px;margin-bottom:8px}
+  #reportOut{background:#0f1621;border:1px solid var(--line);border-radius:12px;padding:12px;
+    font-size:11.5px;line-height:1.4;white-space:pre-wrap;word-break:break-word;max-height:70vh;overflow:auto;color:#cfdae6}
+  .chat-settings{display:flex;gap:8px;margin-bottom:10px}
+  .chat-settings input{flex:1;background:#0f1621;border:1px solid var(--line);color:var(--txt);
+    border-radius:10px;padding:9px 10px;font-size:12.5px;min-width:0}
+  .chat-log{display:flex;flex-direction:column;gap:8px;min-height:38vh;max-height:56vh;overflow:auto;
+    padding:10px;background:#0f1621;border:1px solid var(--line);border-radius:12px;margin-bottom:10px}
+  .msg{max-width:86%;padding:9px 12px;border-radius:14px;font-size:13.5px;white-space:pre-wrap;word-break:break-word}
+  .msg.user{align-self:flex-end;background:#1d3b2f;border:1px solid #2a5a46}
+  .msg.assistant{align-self:flex-start;background:#182231;border:1px solid #26344a}
+  .chat-input{display:flex;gap:8px;position:sticky;bottom:0;padding:4px 0 0}
+  .chat-input input{flex:1;background:#0f1621;border:1px solid var(--line);color:var(--txt);
+    border-radius:12px;padding:12px 12px;font-size:14px;min-width:0}
+  nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:rgba(12,17,24,.96);
+    border-top:1px solid var(--line);backdrop-filter:blur(10px);padding-bottom:var(--safe-b);z-index:20}
+  .nav-btn{flex:1;background:transparent;border:0;color:var(--sub);font-size:12px;padding:9px 4px 11px;
+    display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer}
+  .nav-btn.active{color:var(--acc)}
+  .nav-btn i{font-style:normal;font-size:18px}
+  .err{color:var(--bad)}
+  .tag{font-size:11px;padding:2px 6px;border-radius:6px;background:#1a2534;color:var(--sub);margin-left:6px}
+  .tag.on{background:#0f2a20;color:#7de8b7}
+  .tag.off{background:#2a1a1a;color:#ff9c9c}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="title">📡 SOX 대시보드</div>
+    <div id="hdrMeta" class="meta">불러오는 중…</div>
+  </header>
+
+  <main>
+    <section id="tab-home" class="tab">
+      <button id="btnLoad" class="big-btn">📊 오늘 결과 보기</button>
+      <div id="homeOut"></div>
+    </section>
+
+    <section id="tab-report" class="tab hidden">
+      <div class="row"><button id="btnReport" class="btn">🔄 리포트 불러오기</button></div>
+      <pre id="reportOut">버튼을 누르면 코드 전체 출력이 표시됩니다.</pre>
+    </section>
+
+    <section id="tab-chat" class="tab hidden">
+      <div class="chat-settings">
+        <input id="epInput" placeholder="Chat Worker URL (https://…workers.dev/)" />
+        <button id="btnEp" class="btn">저장</button>
+      </div>
+      <div class="chat-settings">
+        <button id="btnClear" class="btn">🗑 대화 지우기</button>
+      </div>
+      <div id="chatLog" class="chat-log"></div>
+      <div class="chat-input">
+        <input id="chatInput" placeholder="질문을 입력하세요…" />
+        <button id="btnSend" class="btn primary">전송</button>
+      </div>
+    </section>
+  </main>
+
+  <nav>
+    <button class="nav-btn active" data-tab="home"><i>🏠</i>홈</button>
+    <button class="nav-btn" data-tab="report"><i>📊</i>리포트</button>
+    <button class="nav-btn" data-tab="chat"><i>💬</i>대화</button>
+  </nav>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const state = {
+  report: null,
+  memory: "",
+  endpoint: localStorage.getItem("soxEndpoint") || "",
+  chat: (() => { try { return JSON.parse(localStorage.getItem("soxChat") || "[]"); } catch { return []; } })(),
+};
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const fmt = n => (n==null || isNaN(n)) ? "-" : Number(n).toLocaleString();
+const pct = n => (n==null || isNaN(n)) ? "-" : ((n>=0?"+":"") + Number(n).toFixed(1) + "%");
+
+function card(title, inner){
+  return `<div class="card"><div class="card-title">${esc(title)}</div><div class="card-body">${inner}</div></div>`;
+}
+function bar(label, v){
+  const p = Math.max(0, Math.min(100, Math.round((v || 0) * 100)));
+  return `<div class="brow"><span class="blabel">${esc(label)}</span><div class="btrack"><div class="bfill" style="width:${p}%"></div></div><span class="bpct">${p}%</span></div>`;
+}
+function liList(arr, empty="발동 없음"){
+  return (arr && arr.length) ? arr.map(x=>`<li>${esc(x)}</li>`).join("") : `<li class="muted">${empty}</li>`;
+}
+
+async function loadReport(){
+  const btn = $("#btnLoad");
+  btn.disabled = true; btn.textContent = "불러오는 중…";
+  try{
+    const r = await fetch("latest.json?ts=" + Date.now(), { cache: "no-store" });
+    if(!r.ok) throw new Error("latest.json " + r.status);
+    state.report = await r.json();
+    renderHome();
+    btn.textContent = "🔄 오늘 결과 다시 보기";
+  }catch(e){
+    $("#homeOut").innerHTML = `<div class="card err">불러오기 실패: ${esc(e.message)}</div>`;
+    btn.textContent = "📊 오늘 결과 보기";
+  }finally{ btn.disabled = false; }
+}
+
+function renderHome(){
+  const d = state.report; if(!d) return;
+  $("#hdrMeta").textContent = `${d.updated || ""} · SOX ${fmt(d.price)} (${pct(d.actualReturnPct)}) · ${d.elapsed ?? "-"}/${d.rallyDaysEst ?? "-"}일`;
+
+  const parts = [];
+  parts.push(card("🎯 현재", `<div class="big">${fmt(d.price)}</div>
+    <div class="sub">trough2 ${fmt(d.trough2)} 대비 <b>${pct(d.actualReturnPct)}</b> · ${d.elapsed ?? "-"}/${d.rallyDaysEst ?? "-"}일</div>`));
+
+  const t = d.targets || {};
+  parts.push(card("🗺️ 목표 & 시나리오", `
+    <div class="kv"><span>grind (자기리듬)</span><b>${fmt(t.grind)}</b></div>
+    <div class="kv"><span>burst (가속)</span><b>${fmt(t.burst)}</b></div>
+    <div class="kv"><span>규모밴드</span><b>${fmt(t.bandLo)} ~ ${fmt(t.bandHi)}</b></div>
+    <div class="bars">${bar("grind", d.scenarios?.grind)}${bar("burst", d.scenarios?.burst)}${bar("break", d.scenarios?.break)}</div>`));
+
+  const fl = (d.burst?.flags || []).map(f => `<span class="chip ${f.on ? "on" : "off"}">${f.on ? "✅" : "❌"} ${esc(f.name)}</span>`).join("");
+  parts.push(card(`🔥 burst 트리거 ${d.burst?.score ?? "?"}/5`, `<div class="chips">${fl}</div><div class="sub">${esc(d.burst?.state || "")}</div>`));
+
+  parts.push(card("📢 판정", `
+    <div class="kv"><span>신호</span><b>${esc(d.judgment || "-")}</b></div>
+    <div class="kv"><span>단기고점</span><b>${esc(d.topVerdict || "-")}</b></div>`));
+
+  parts.push(card("📈 핵심 지표", `
+    <div class="kv"><span>RSI</span><b>${d.rsi ?? "-"}</b></div>
+    <div class="kv"><span>시장폭</span><b>${d.breadth?.above ?? "-"}/${d.breadth?.n ?? "-"} (${d.breadth?.pct ?? "-"}%)</b></div>
+    <div class="kv"><span>VIX</span><b>${d.vix ?? "-"}</b></div>
+    <div class="kv"><span>VIX 기간구조</span><b>${d.vixTerm ?? "-"}%</b></div>
+    <div class="kv"><span>SOXX CMF</span><b>${d.cmf ?? "-"}</b></div>`));
+
+  parts.push(card("⭐ 저점/고점 3단계", `
+    <div class="sub">저점</div><ul>${liList(d.tier?.low)}</ul>
+    <div class="sub">고점</div><ul>${liList(d.tier?.high)}</ul>`));
+
+  parts.push(card(`🕯️ 캔들 5단계 (${d.candle?.trendUp ? "상승 국면" : "하락 국면"})`, `
+    <div class="sub">저점</div><ul>${liList(d.candle?.low)}</ul>
+    <div class="sub">고점</div><ul>${liList(d.candle?.high)}</ul>`));
+
+  parts.push(card("🏆 TOP 3 신호", `<ul>${liList(d.top3, "없음")}</ul>`));
+
+  const rows = (d.path || []).slice(0, 20).map(p => `<tr><td>${esc(p.date)}</td><td>${fmt(p.real)}</td><td>${fmt(p.exp)}</td></tr>`).join("");
+  if(rows) parts.push(card("🗺️ 예상 경로 (상위 20일)", `<table class="tbl"><thead><tr><th>날짜</th><th>실현예상</th><th>기대</th></tr></thead><tbody>${rows}</tbody></table>`));
+
+  if(d.ai) parts.push(card("🤖 AI 해설", `<pre class="ai">${esc(d.ai)}</pre>`));
+
+  $("#homeOut").innerHTML = parts.join("");
+}
+
+async function loadReportText(){
+  const out = $("#reportOut");
+  out.textContent = "불러오는 중…";
+  try{
+    const r = await fetch("report.txt?ts=" + Date.now(), { cache: "no-store" });
+    if(!r.ok) throw new Error("report.txt " + r.status);
+    out.textContent = await r.text();
+  }catch(e){ out.textContent = "불러오기 실패: " + e.message; }
+}
+
+function renderChat(){
+  const log = $("#chatLog");
+  log.innerHTML = state.chat.length
+    ? state.chat.map(m => `<div class="msg ${m.role === "user" ? "user" : "assistant"}">${esc(m.content)}</div>`).join("")
+    : `<div class="muted">질문을 입력하면 딥시크가 우리 프레임워크 + 오늘 데이터를 근거로 답합니다.</div>`;
+  log.scrollTop = log.scrollHeight;
+}
+
+async function sendChat(){
+  const inp = $("#chatInput");
+  const text = inp.value.trim();
+  if(!text) return;
+  const ep = (state.endpoint || "").trim();
+  if(!ep){ alert("대화 탭 상단에 Worker URL을 입력하고 저장하세요"); return; }
+  state.chat.push({ role: "user", content: text });
+  inp.value = ""; renderChat();
+  try{
+    const r = await fetch(ep, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: state.chat.slice(-12), memory: state.memory, context: state.report || {} }),
+    });
+    const data = await r.json();
+    state.chat.push({ role: "assistant", content: data.reply || data.error || "(응답 없음)" });
+  }catch(e){
+    state.chat.push({ role: "assistant", content: "오류: " + e.message });
+  }
+  localStorage.setItem("soxChat", JSON.stringify(state.chat.slice(-60)));
+  renderChat();
+}
+
+function showTab(name){
+  $$(".tab").forEach(t => t.classList.toggle("hidden", t.id !== "tab-" + name));
+  $$(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+  if(name === "report" && !$("#reportOut").textContent.includes("불러오는 중")) {
+    if($("#reportOut").textContent.startsWith("버튼을")) loadReportText();
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  $("#btnLoad").addEventListener("click", loadReport);
+  $("#btnReport").addEventListener("click", loadReportText);
+  $$(".nav-btn").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
+  $("#btnSend").addEventListener("click", sendChat);
+  $("#chatInput").addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); sendChat(); } });
+  $("#btnEp").addEventListener("click", () => {
+    state.endpoint = $("#epInput").value.trim();
+    localStorage.setItem("soxEndpoint", state.endpoint);
+    alert("저장되었습니다");
+  });
+  $("#btnClear").addEventListener("click", () => {
+    state.chat = [];
+    localStorage.removeItem("soxChat");
+    renderChat();
+  });
+  $("#epInput").value = state.endpoint;
+
+  fetch("memory.md").then(r => r.ok ? r.text() : "").then(t => { state.memory = t; }).catch(() => {});
+  renderChat();
+  loadReport();
+  if("serviceWorker" in navigator){ navigator.serviceWorker.register("sw.js").catch(() => {}); }
+});
+</script>
+</body>
+</html>

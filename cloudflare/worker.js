@@ -1,0 +1,91 @@
+// Cloudflare Worker — SOX 채팅 프록시
+// ---------------------------------------------------------------------------
+// 1) Cloudflare 계정 → Workers & Pages → Create Worker
+// 2) 이 코드를 붙여넣기
+// 3) Settings → Variables and Secrets → Add secret
+//      Name: DEEPSEEK_API_KEY   Value: (당신의 DeepSeek API 키)
+// 4) Deploy 후 URL 확인 (예: https://sox-chat.xxxxx.workers.dev)
+// 5) PWA 대화 탭 상단에 그 URL을 입력하고 "저장"
+//
+// 요청 형식 : POST { messages:[{role,content}], memory:"...", context:{...} }
+// 응답 형식 : { reply: "..." } 또는 { error: "..." }
+// ---------------------------------------------------------------------------
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+function json(obj, status = 200) {
+  return new Response(JSON.stringify(obj), {
+    status,
+    headers: { ...CORS, "Content-Type": "application/json; charset=utf-8" },
+  });
+}
+
+export default {
+  async fetch(request, env) {
+    if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
+    if (request.method !== "POST") return json({ error: "POST only" }, 405);
+    if (!env.DEEPSEEK_API_KEY) return json({ error: "DEEPSEEK_API_KEY secret이 설정되지 않음" }, 500);
+
+    let body;
+    try { body = await request.json(); } catch { return json({ error: "bad json" }, 400); }
+
+    const messages = Array.isArray(body.messages) ? body.messages : [];
+    const memory = typeof body.memory === "string" ? body.memory : "";
+    const ctx = (body.context && typeof body.context === "object") ? body.context : {};
+
+    const ctxBrief = {
+      updated: ctx.updated, price: ctx.price, trough2: ctx.trough2,
+      elapsed: ctx.elapsed, rallyDaysEst: ctx.rallyDaysEst,
+      returnPct: ctx.actualReturnPct,
+      targets: ctx.targets, scenarios: ctx.scenarios, burst: ctx.burst,
+      judgment: ctx.judgment, topVerdict: ctx.topVerdict,
+      breadth: ctx.breadth, rsi: ctx.rsi, vix: ctx.vix, vixTerm: ctx.vixTerm, cmf: ctx.cmf,
+      tier: ctx.tier, candle: ctx.candle, top3: ctx.top3,
+      ai: ctx.ai ? String(ctx.ai).slice(0, 5000) : "",
+    };
+
+    const system = [
+      "당신은 SOX(필라델피아 반도체지수) 분석가입니다.",
+      "아래의 '사용자 추론 프레임워크'와 '오늘 데이터'를 근거로 한국어로 간결하게 답하세요.",
+      "확실한 것은 확실하다고, 추정은 추정이라고 표시하고, 표본이 작다는 한계를 인정하세요.",
+      "수치를 인용할 때는 근거(프레임워크 또는 오늘 데이터)를 함께 밝히세요.",
+      "",
+      "## 사용자 추론 프레임워크 (대화 기반)",
+      memory.slice(0, 14000),
+      "",
+      "## 오늘 데이터 (JSON)",
+      JSON.stringify(ctxBrief, null, 2),
+    ].join("\n");
+
+    const payload = {
+      model: "deepseek-chat",
+      messages: [
+        { role: "system", content: system },
+        ...messages.map(m => ({ role: m.role, content: String(m.content || "") })),
+      ],
+      temperature: 0.4,
+      max_tokens: 1400,
+    };
+
+    try {
+      const r = await fetch("https://api.deepseek.com/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${env.DEEPSEEK_API_KEY}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = await r.json();
+      if (!r.ok) return json({ error: data?.error?.message || `DeepSeek HTTP ${r.status}` }, 502);
+      const reply = data?.choices?.[0]?.message?.content || "(응답 없음)";
+      return json({ reply });
+    } catch (e) {
+      return json({ error: String(e) }, 500);
+    }
+  },
+};
