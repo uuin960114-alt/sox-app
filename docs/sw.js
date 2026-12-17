@@ -1,5 +1,5 @@
 // 아주 단순한 서비스 워커 (앱 셸 캐시 — 데이터는 네트워크 우선)
-const CACHE = "sox-shell-v1";
+const CACHE = "sox-shell-v2";
 const SHELL = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (e) => {

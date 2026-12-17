@@ -100,8 +100,8 @@
 
   <main>
     <section id="tab-home" class="tab">
-      <button id="btnLoad" class="big-btn">📊 오늘 결과 보기</button>
-      <button id="btnRefresh" class="btn" style="width:100%;margin-top:8px">⚡ 지금 새로고침 (지금 시각 데이터로 다시 계산)</button>
+      <button id="btnLoad" class="big-btn">🔄 새로고침</button>
+      <button id="btnRefresh" class="btn" style="width:100%;margin-top:8px">⚡ 지금 시각으로 다시 계산 (1~3분)</button>
       <div id="refreshStatus" class="sub" style="text-align:center;min-height:18px"></div>
       <div id="homeOut"></div>
     </section>
@@ -166,10 +166,10 @@ async function loadReport(){
     if(!r.ok) throw new Error("latest.json " + r.status);
     state.report = await r.json();
     renderHome();
-    btn.textContent = "🔄 오늘 결과 다시 보기";
+    btn.textContent = "🔄 새로고침";
   }catch(e){
     $("#homeOut").innerHTML = `<div class="card err">불러오기 실패: ${esc(e.message)}</div>`;
-    btn.textContent = "📊 오늘 결과 보기";
+    btn.textContent = "🔄 새로고침";
   }finally{ btn.disabled = false; }
 }
 
