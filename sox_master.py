@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-sox_master.py — SOX 2000≈2026 통합 분석 v32 (Colab/GitHub Actions용, 단일 스크립트)
+sox_master.py — SOX 2000≈2026 통합 분석 v32.1 (Colab/GitHub Actions용, 단일 스크립트)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 v4 변경 (A/B/C/D/E 반영):
   A. 신호 마무리
@@ -31,6 +31,7 @@ v30: [14]를 멀티데이(2~5일) 패턴으로 확장 — 저점 18개 / 고점 
 v31: [14] 추세 필터(MA20) + ★1~★2 노이즈 분리 + 2000 데이터 가드/캐시
      + 속도·피보나치·2000 아날로그 참고치 + 단계별 캔들 구조 비교 + AI/TOP3 연동
 v32: GitHub Actions/PWA용 — 환경변수 API 키 지원 + docs/latest.json 자동 저장
+v32.1: [8] 선행종목 idxmin 크래시 수정 (구간 내 전부 NaN인 종목 건너뛰기)
 """
 import warnings
 warnings.filterwarnings('ignore')
@@ -181,7 +182,7 @@ def get_close(d):
 
 
 print("=" * 90)
-print(f"📡 SOX 통합 분석 v32 — {datetime.now().strftime('%Y-%m-%d %H:%M')}")
+print(f"📡 SOX 통합 분석 v32.1 — {datetime.now().strftime('%Y-%m-%d %H:%M')}")
 print("   신호(핵심A) + D검증 + 단기고점 + CSV + 밴드 + VIX/SOXX + AI")
 print("=" * 90)
 
@@ -854,7 +855,8 @@ _decline = df.loc["2026-10-06":"2026-11-30"]
 _sox_bd = _decline["SOX"].idxmin()
 _early = []
 for _s in ALL_STOCKS:
-    if _s in _decline.columns:
+    # v32.1: 해당 구간이 전부 NaN인 종목(예: 거래중단·상장폐지)은 건너뛴다
+    if _s in _decline.columns and _decline[_s].notna().any():
         _bd = _decline[_s].idxmin()
         if _bd < _sox_bd:
             _early.append((_s, _bd, (_sox_bd - _bd).days))
