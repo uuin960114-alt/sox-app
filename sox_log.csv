@@ -1,0 +1,2 @@
+date,price,elapsed,ret_pct,dev_grind,dev_burst,accel_need,up_ratio,up_ratio_5,max_dd,core_a,grind_target,burst_target,daily_vol,judgment,top_verdict,p_grind,p_burst,p_break,vix_term,soxx_cmf
+2026-12-16,9369.93,17,11.43,3.8,-40.6,2.57,0.47,0.4,-12.07,0,10638.0,12928.0,5.46,🟡 주의,🚨 단기 고점 경고,0.63,0.2,0.17,-3.02,-0.038
