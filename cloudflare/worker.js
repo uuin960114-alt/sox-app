@@ -1,14 +1,19 @@
-// Cloudflare Worker — SOX 채팅 프록시
+// Cloudflare Worker — SOX 채팅 프록시 + "지금 새로고침" 트리거 (v32.2)
 // ---------------------------------------------------------------------------
-// 1) Cloudflare 계정 → Workers & Pages → Create Worker
-// 2) 이 코드를 붙여넣기
-// 3) Settings → Variables and Secrets → Add secret
-//      Name: DEEPSEEK_API_KEY   Value: (당신의 DeepSeek API 키)
-// 4) Deploy 후 URL 확인 (예: https://sox-chat.xxxxx.workers.dev)
-// 5) PWA 대화 탭 상단에 그 URL을 입력하고 "저장"
+// 필요한 Secret / Variable (Settings → Variables and Secrets):
+//   DEEPSEEK_API_KEY (Secret)  : DeepSeek API 키
+//   GITHUB_TOKEN     (Secret)  : GitHub fine-grained 토큰 (Permissions → Actions: Read and write)
+//   GITHUB_OWNER     (Text)    : GitHub 아이디 (예: uuin960114-alt)
+//   GITHUB_REPO      (Text)    : 저장소 이름 (예: sox-app)
+//   (선택) GITHUB_WORKFLOW = daily.yml, GITHUB_BRANCH = main
 //
-// 요청 형식 : POST { messages:[{role,content}], memory:"...", context:{...} }
-// 응답 형식 : { reply: "..." } 또는 { error: "..." }
+// 경로:
+//   POST /          : DeepSeek 채팅 (요청 {messages, memory, context} → 응답 {reply})
+//   POST /refresh   : GitHub Actions workflow_dispatch → 응답 {ok:true}
+//   GET  ...        : {"error":"POST only"}
+//
+// 배포 후 Worker URL (예: https://sox-chat.xxxxx.workers.dev)을
+// 아이폰 앱의 "💬 대화" 탭 상단 입력칸에 붙여넣고 저장하세요.
 // ---------------------------------------------------------------------------
 
 const CORS = {

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-sox_master.py — SOX 2000≈2026 통합 분석 v32.1 (Colab/GitHub Actions용, 단일 스크립트)
+sox_master.py — SOX 2000≈2026 통합 분석 v32.2 (Colab/GitHub Actions용, 단일 스크립트)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 v4 변경 (A/B/C/D/E 반영):
   A. 신호 마무리
@@ -32,6 +32,8 @@ v31: [14] 추세 필터(MA20) + ★1~★2 노이즈 분리 + 2000 데이터 가�
      + 속도·피보나치·2000 아날로그 참고치 + 단계별 캔들 구조 비교 + AI/TOP3 연동
 v32: GitHub Actions/PWA용 — 환경변수 API 키 지원 + docs/latest.json 자동 저장
 v32.1: [8] 선행종목 idxmin 크래시 수정 (구간 내 전부 NaN인 종목 건너뛰기)
+v32.2: 마지막 봉의 종가가 비어서 내려올 때(마감 직후) chart meta로 최신 봉 보완
+       — "업데이트해도 어제 날짜"로 보이던 문제 수정
 """
 import warnings
 warnings.filterwarnings('ignore')
@@ -149,6 +151,59 @@ def market_bdate_range(start, end=None, periods=None):
     return pd.bdate_range(start=start, end=end, periods=periods, freq='C',
                           holidays=list(_MARKET_HOLIDAYS))
 
+# v32.2: Yahoo가 마지막 봉의 종가를 비워서 내려줄 때(마감 직후) 최신 봉을 보완
+#   → 이게 없으면 장 마감 후에도 "어제 날짜"로만 계산되는 문제가 생김
+def _append_live_bar(d, ticker):
+    """chart API의 마지막 봉(OHLC)과 meta 현재가로 누락/불완전한 최신 봉을 채운다."""
+    try:
+        import requests
+        _url = f"https://query1.finance.yahoo.com/v8/finance/chart/{ticker}"
+        _r = requests.get(_url, params={"range": "5d", "interval": "1d"},
+                          headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
+        _res = _r.json()["chart"]["result"][0]
+        _q = _res["indicators"]["quote"][0]
+        _px = _res["meta"].get("regularMarketPrice")
+        if _px is None:
+            return d
+        _i = -1
+        _day = pd.Timestamp(_res["timestamp"][_i], unit="s", tz="UTC") \
+            .tz_convert("America/New_York").normalize().tz_localize(None)
+        _o, _h, _l = _q["open"][_i], _q["high"][_i], _q["low"][_i]
+        _v = _q["volume"][_i] if _q.get("volume") else None
+        if len(d) == 0:
+            return d
+        if isinstance(d.columns, pd.MultiIndex):
+            d.columns = d.columns.get_level_values(0)
+        if getattr(d.index, "tz", None) is not None:
+            d.index = d.index.tz_localize(None)
+        if _day <= d.index[-1].normalize():
+            _j = d.index[-1]
+            if pd.isna(d.loc[_j, "Close"]):
+                d.loc[_j, "Close"] = float(_px)
+            if "Open" in d.columns and pd.isna(d.loc[_j, "Open"]) and _o is not None:
+                d.loc[_j, "Open"] = float(_o)
+            if "High" in d.columns and pd.isna(d.loc[_j, "High"]) and _h is not None:
+                d.loc[_j, "High"] = float(_h)
+            if "Low" in d.columns and pd.isna(d.loc[_j, "Low"]) and _l is not None:
+                d.loc[_j, "Low"] = float(_l)
+            if "Volume" in d.columns and pd.isna(d.loc[_j, "Volume"]) and _v is not None:
+                d.loc[_j, "Volume"] = float(_v)
+            if "Adj Close" in d.columns and pd.isna(d.loc[_j, "Adj Close"]):
+                d.loc[_j, "Adj Close"] = float(_px)
+            return d
+        d.loc[_day, "Open"] = float(_o) if _o is not None else np.nan
+        d.loc[_day, "High"] = float(_h) if _h is not None else np.nan
+        d.loc[_day, "Low"] = float(_l) if _l is not None else np.nan
+        d.loc[_day, "Close"] = float(_px)
+        if "Adj Close" in d.columns:
+            d.loc[_day, "Adj Close"] = float(_px)
+        if "Volume" in d.columns and _v is not None:
+            d.loc[_day, "Volume"] = float(_v)
+        return d.sort_index()
+    except Exception:
+        return d
+
+
 def load_ticker(ticker, cache_name=None, force_refresh=False, start="2020-01-01"):
     if cache_name is None:
         cache_name = ticker.replace("^", "").replace("-", "_").replace(".", "_")
@@ -163,6 +218,7 @@ def load_ticker(ticker, cache_name=None, force_refresh=False, start="2020-01-01"
     if need_refresh:
         try:
             d = yf.download(ticker, start=start, progress=False, auto_adjust=True, multi_level_index=False)
+            d = _append_live_bar(d, ticker)   # v32.2: 마지막 봉 종가 누락 보완
             if len(d) > 0:
                 os.makedirs(CACHE_DIR, exist_ok=True)
                 d.to_csv(path)
@@ -182,7 +238,7 @@ def get_close(d):
 
 
 print("=" * 90)
-print(f"📡 SOX 통합 분석 v32.1 — {datetime.now().strftime('%Y-%m-%d %H:%M')}")
+print(f"📡 SOX 통합 분석 v32.2 — {datetime.now().strftime('%Y-%m-%d %H:%M')}")
 print("   신호(핵심A) + D검증 + 단기고점 + CSV + 밴드 + VIX/SOXX + AI")
 print("=" * 90)
 
