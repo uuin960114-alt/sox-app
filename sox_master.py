@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-sox_master.py — SOX 2000≈2026 통합 분석 v32.2 (Colab/GitHub Actions용, 단일 스크립트)
+sox_master.py — SOX 2000≈2026 통합 분석 v32.3 (Colab/GitHub Actions용, 단일 스크립트)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 v4 변경 (A/B/C/D/E 반영):
   A. 신호 마무리
@@ -34,6 +34,8 @@ v32: GitHub Actions/PWA용 — 환경변수 API 키 지원 + docs/latest.json �
 v32.1: [8] 선행종목 idxmin 크래시 수정 (구간 내 전부 NaN인 종목 건너뛰기)
 v32.2: 마지막 봉의 종가가 비어서 내려올 때(마감 직후) chart meta로 최신 봉 보완
        — "업데이트해도 어제 날짜"로 보이던 문제 수정
+v32.3: [11] 장기 추세(MA50/MA200) · 랠리 질(야간/주간) · 거래량 + burst 트리거 6번째(거래량 1.5x)
+       [12] 충격 모듈(조건부: SOX≤-2% & VIX≥+15%일 때만 1999~ 통계 출력)
 """
 import warnings
 warnings.filterwarnings('ignore')
@@ -238,7 +240,7 @@ def get_close(d):
 
 
 print("=" * 90)
-print(f"📡 SOX 통합 분석 v32.2 — {datetime.now().strftime('%Y-%m-%d %H:%M')}")
+print(f"📡 SOX 통합 분석 v32.3 — {datetime.now().strftime('%Y-%m-%d %H:%M')}")
 print("   신호(핵심A) + D검증 + 단기고점 + CSV + 밴드 + VIX/SOXX + AI")
 print("=" * 90)
 
@@ -285,6 +287,7 @@ if len(soxx_ohlcv) > 0:
         mfm = ((c - l) - (h - c)) / hl
         mfv = mfm * v
         df["SOXX_CMF"] = (mfv.rolling(20).sum() / v.rolling(20).sum()).reindex(df.index)
+        df["SOXX_Vol"] = v.reindex(df.index)   # v32.3: 거래량 조건용
 
 # v31: 2000 데이터 캐시 + 가드 (로드 실패 시 크래시 방지)
 _p2000 = f"{CACHE_DIR}/SOX_2000.csv"
@@ -849,12 +852,18 @@ if d_bottom_now:
     p_break -= 0.10; p_grind += 0.07; p_burst += 0.03
 
 # 🆕 v17: burst 트리거 (5개 조건) — 점수에 따라 p_burst 가중
+# v32.3: 거래량 조건(6번째) 추가 — SOXX 당일 거래량 ≥ 20일 평균 × 1.5
 _bt_box_high = float(rally_so_far.rolling(20).max().iloc[-1]) if len(rally_so_far) >= 20 else float(rally_so_far.max())
 _bt_breadth_above = int((df[ALL_STOCKS].iloc[-1] > df[ALL_STOCKS].rolling(20).mean().iloc[-1]).fillna(False).sum())
 _bt_bigup = int((r_so_far.iloc[-5:] > 0.04).sum()) if len(r_so_far) >= 5 else 0
 _bt_rsi = float(rsi_now) if pd.notna(rsi_now) else 50.0
+_vol_now = float(df["SOXX_Vol"].iloc[-1]) if "SOXX_Vol" in df.columns else np.nan
+_vol_ma20 = float(df["SOXX_Vol"].iloc[-21:-1].mean()) if "SOXX_Vol" in df.columns and len(df) >= 21 else np.nan
+_vol_ratio = (_vol_now / _vol_ma20) if (pd.notna(_vol_now) and pd.notna(_vol_ma20) and _vol_ma20 > 0) else np.nan
+_bt_vol_ok = bool(pd.notna(_vol_ratio) and _vol_ratio >= 1.5)
 _bt_score = (int(CURRENT_PRICE >= _bt_box_high * 0.99) + int(_bt_rsi >= 70) +
-             int(_bt_bigup >= 2) + int(_bt_breadth_above * 2 >= len(ALL_STOCKS)) + int(up_ratio >= 0.6))
+             int(_bt_bigup >= 2) + int(_bt_breadth_above * 2 >= len(ALL_STOCKS)) +
+             int(up_ratio >= 0.6) + int(_bt_vol_ok))
 if _bt_score >= 5:
     p_burst += 0.30; p_grind -= 0.15; p_break -= 0.15
 elif _bt_score >= 3:
@@ -1136,10 +1145,10 @@ else:
     box_state = "🟢 박스 내 횡보 (상승 전 조정 — 1·2차 하락도 이랬음)"
 print(f"\n  📦 박스: {_box_low:,.0f} ~ {_box_high:,.0f} | 현재 {CURRENT_PRICE:,.0f} → {box_state}")
 
-# 🆕 v17: burst 트리거 게이지 (5개 조건)
-_bt_show = ["박스돌파", "RSI70+", "급등일2", "시장폭50%", "상승일60%"]
+# 🆕 v17: burst 트리거 게이지 (v32.3: 6개 조건 — 거래량 추가)
+_bt_show = ["박스돌파", "RSI70+", "급등일2", "시장폭50%", "상승일60%", "거래량1.5x"]
 _bt_flags = [CURRENT_PRICE >= _bt_box_high * 0.99, _bt_rsi >= 70, _bt_bigup >= 2,
-             _bt_breadth_above * 2 >= len(ALL_STOCKS), up_ratio >= 0.6]
+             _bt_breadth_above * 2 >= len(ALL_STOCKS), up_ratio >= 0.6, _bt_vol_ok]
 _bt_str = " ".join(f"{n}{'✅' if f else '❌'}" for n, f in zip(_bt_show, _bt_flags))
 if _bt_score >= 5:
     _bt_state = "🔥🔥 burst 확정 (2000식 급등, 12,928 추격)"
@@ -1149,7 +1158,7 @@ elif _bt_score >= 1:
     _bt_state = "🟡 grind 유지 (천천히 10,638)"
 else:
     _bt_state = "🟢 박스/break 위험 (조건 미충족)"
-print(f"\n  🔥 burst 트리거: {_bt_score}/5 켜짐  {_bt_str}")
+print(f"\n  🔥 burst 트리거: {_bt_score}/6 켜짐  {_bt_str}")
 print(f"    → {_bt_state}")
 
 print(f"\n  🎯 행동 가이드:")
@@ -1170,13 +1179,140 @@ print(f"  📌 종합 요약")
 print(f"  ───────────────────────────────────────────────────────")
 print(f"    현재        : {CURRENT_PRICE:,.0f} (바닥 {TROUGH_2_PRICE:,.0f} 대비 {actual_return*100:+.1f}%, {elapsed}/{rally_days_est}일)")
 print(f"    목표        : grind {grind_target:,.0f} / burst {burst_target:,.0f}")
-print(f"    burst 트리거 : {_bt_score}/5 — {_bt_state}")
+print(f"    burst 트리거 : {_bt_score}/6 — {_bt_state}")
 print(f"    시나리오    : grind {p_grind*100:.0f}% · burst {p_burst*100:.0f}% · break {p_break*100:.0f}%")
 print(f"    신호        : {judgment} · {top_verdict}")
 print(f"    손절선      : {TROUGH_2_PRICE*0.97:,.0f}")
 print(f"  ═══════════════════════════════════════════════════════")
 
 print("=" * 90)
+
+
+# ══════════════════════════════════ [11] 🧭 장기 추세 · 랠리 질 · 거래량 (v32.3) ══════════════════════════════════
+print("\n" + "=" * 90)
+print("[11] 🧭 장기 추세 · 랠리 질 · 거래량 (v32.3)")
+print("=" * 90)
+
+_ma50 = float(df["SOX"].rolling(50).mean().iloc[-1]) if len(df) >= 50 else np.nan
+_ma200 = float(df["SOX"].rolling(200).mean().iloc[-1]) if len(df) >= 200 else np.nan
+if pd.notna(_ma50) and pd.notna(_ma200):
+    if CURRENT_PRICE > _ma200 and CURRENT_PRICE > _ma50:
+        _regime = "🟢 장기 상승 (MA50·MA200 위)"
+    elif CURRENT_PRICE > _ma200:
+        _regime = "🟡 장기 상승 / 단기 조정 (MA200 위, MA50 아래)"
+    elif CURRENT_PRICE > _ma50:
+        _regime = "🟡 장기 약세 / 단기 반등 (MA200 아래, MA50 위)"
+    else:
+        _regime = "🔴 장기 약세장 (MA200·MA50 아래) — 상승은 '반등'으로 표기"
+    print(f"  장기 추세: SOX {CURRENT_PRICE:,.0f} | MA50 {_ma50:,.0f} | MA200 {_ma200:,.0f}")
+    print(f"    → {_regime}")
+    print(f"    · 추세 전환 확인: 종가 MA50 {_ma50:,.0f} → MA200 {_ma200:,.0f} 회복")
+else:
+    _regime = "N/A"
+    print("  장기 추세: 데이터 부족")
+
+_rally_on5 = _rally_id5 = _rally_on20 = _rally_id20 = np.nan
+_rally_fragile = False
+if "SOX_Open" in df.columns and len(df) > 25:
+    _on = (df["SOX_Open"] / df["SOX"].shift(1) - 1) * 100
+    _id = (df["SOX"] / df["SOX_Open"] - 1) * 100
+    _rally_on5 = float(((1 + _on.tail(5) / 100).prod() - 1) * 100)
+    _rally_id5 = float(((1 + _id.tail(5) / 100).prod() - 1) * 100)
+    _rally_on20 = float(((1 + _on.tail(20) / 100).prod() - 1) * 100)
+    _rally_id20 = float(((1 + _id.tail(20) / 100).prod() - 1) * 100)
+    _rally_fragile = bool(_rally_on20 < 0 and _rally_id20 > 10 and _rally_on5 < -3)
+    print(f"\n  랠리 질 (야간 vs 주간): 5일 야간 {_rally_on5:+.1f}% / 주간 {_rally_id5:+.1f}%")
+    print(f"                          20일 야간 {_rally_on20:+.1f}% / 주간 {_rally_id20:+.1f}%")
+    if _rally_fragile:
+        print("    → ⚠️ 취약 랠리: 야간(기관·글로벌 뉴스) 매도 + 주간(장중) 매수 의존")
+    elif _rally_on20 > 0:
+        print("    → 🟢 건강한 랠리 (야간·주간 모두 상승)")
+    else:
+        print("    → ⚪ 중립")
+
+if pd.notna(_vol_ratio):
+    if _bt_vol_ok:
+        _vol_state = "급증 ✅"
+    elif _vol_ratio < 0.7:
+        _vol_state = "건조"
+    else:
+        _vol_state = "보통"
+    print(f"\n  거래량(SOXX): {_vol_now/1e6:,.1f}M vs 20일평균 {_vol_ma20/1e6:,.1f}M → {_vol_ratio:.2f}× ({_vol_state})")
+    _vol_need = _vol_ma20 * 1.5 / 1e6
+    if _bt_vol_ok:
+        print("    → burst 조건 6번째(거래량): ✅ 충족")
+    else:
+        print(f"    → burst 조건 6번째(거래량): ❌ 미충족 (필요 {_vol_need:,.1f}M)")
+else:
+    print("\n  거래량(SOXX): N/A")
+
+
+# ══════════════════════════════════ [12] ⚡ 충격 모듈 (조건부 · v32.3) ══════════════════════════════════
+print("\n" + "=" * 90)
+print("[12] ⚡ 충격 모듈 (조건부) — SOX ≤ -2% & VIX ≥ +15%")
+print("=" * 90)
+
+_shock_now = False
+_shock_info = None
+_sret_now = np.nan
+_vchg_now = np.nan
+try:
+    _sret_now = float(df["SOX"].pct_change().iloc[-1] * 100)
+    if "VIX" in df.columns:
+        _vchg_now = float(df["VIX"].pct_change().iloc[-1] * 100)
+    _shock_now = bool(pd.notna(_sret_now) and pd.notna(_vchg_now) and _sret_now <= -2.0 and _vchg_now >= 15.0)
+except Exception:
+    _shock_now = False
+
+if not _shock_now:
+    print(f"  오늘: SOX {_sret_now:+.2f}% / VIX {_vchg_now:+.1f}% → 충격일 아님 (모듈 생략)")
+else:
+    print(f"  🔴 오늘: SOX {_sret_now:+.2f}% / VIX {_vchg_now:+.1f}% → 충격일 해당")
+    try:
+        _ls = yf.download("^SOX", start="1999-01-01", progress=False, auto_adjust=True, multi_level_index=False)
+        _lv = yf.download("^VIX", start="1999-01-01", progress=False, auto_adjust=True, multi_level_index=False)
+        if isinstance(_ls.columns, pd.MultiIndex):
+            _ls.columns = _ls.columns.get_level_values(0)
+        if isinstance(_lv.columns, pd.MultiIndex):
+            _lv.columns = _lv.columns.get_level_values(0)
+        _h = pd.concat([_ls["Close"].rename("sox"), _lv["Close"].rename("vix")], axis=1).dropna()
+        _h["sr"] = _h["sox"].pct_change() * 100
+        _h["vc"] = _h["vix"].pct_change() * 100
+        _h["ma200"] = _h["sox"].rolling(200).mean()
+        _mask = (_h["sr"] <= -2.0) & (_h["vc"] >= 15.0)
+
+        def _fwd_stats(mask):
+            _idx = _h.index[mask]
+            _pos = [_h.index.get_loc(i) for i in _idx]
+            _res = {}
+            for _hz in (1, 3, 5, 10, 20):
+                _rr = [(_h["sox"].iloc[p + _hz] / _h["sox"].iloc[p] - 1) * 100
+                       for p in _pos if p + _hz < len(_h)]
+                if _rr:
+                    _arr = np.array(_rr)
+                    _res[_hz] = {"n": len(_rr), "median": round(float(np.median(_arr)), 2),
+                                 "pos": round(float((_arr > 0).mean() * 100), 1),
+                                 "worst": round(float(_arr.min()), 2)}
+            return len(_idx), _res
+
+        _n_all, _st_all = _fwd_stats(_mask)
+        print(f"  과거 통계 (1999~, n={_n_all}) — 충격일 다음날부터의 수익률:")
+        for _hz, _v in _st_all.items():
+            print(f"    +{_hz:2d}일: 중간 {_v['median']:+6.2f}% | 상승확률 {_v['pos']:5.1f}% | 최악 {_v['worst']:+6.2f}%")
+        _vix_low = bool(pd.notna(_vix_now) and _vix_now < 20)
+        _below200 = bool(pd.notna(_ma200) and CURRENT_PRICE < _ma200)
+        _cond_vix = (_h["vix"] < 20) if _vix_low else (_h["vix"] >= 20)
+        _cond_ma = (_h["sox"] <= _h["ma200"]) if _below200 else (_h["sox"] > _h["ma200"])
+        _n_q, _st_q = _fwd_stats(_mask & _cond_vix & _cond_ma)
+        _vix_lbl = "20 미만" if _vix_low else "20 이상"
+        _ma_lbl = "아래" if _below200 else "위"
+        print(f"  현재와 같은 국면(VIX {_vix_lbl}, 200일선 {_ma_lbl}) n={_n_q}:")
+        for _hz, _v in _st_q.items():
+            print(f"    +{_hz:2d}일: 중간 {_v['median']:+6.2f}% | 상승확률 {_v['pos']:5.1f}% | 최악 {_v['worst']:+6.2f}%")
+        _shock_info = {"n_all": _n_all, "all": _st_all, "n_quad": _n_q, "quad": _st_q,
+                       "vixLow": _vix_low, "below200": _below200}
+    except Exception as _e:
+        print(f"    ⚠️ 충격 통계 실패: {_e}")
 
 
 # C6: CSV 기록 (조용히 저장만, 출력 없음)
@@ -1538,10 +1674,16 @@ try:
         "신호": {"판정": judgment, "핵심A": core_a_count, "B": n_b, "C": len(active_c)},
         "단기고점": top_verdict,
         "익일방향": f"{nd_sig} ({nd_acc*100:.0f}%)" if nd_dir != "관망" else "무신호",
-        "burst트리거": f"{_bt_score}/5 — {_bt_state}",
+        "burst트리거": f"{_bt_score}/6 — {_bt_state}",
         "시나리오": {"grind": f"{p_grind*100:.0f}%", "burst": f"{p_burst*100:.0f}%", "break": f"{p_break*100:.0f}%"},
         "손절선": f"{TROUGH_2_PRICE*0.97:,.0f}",
         "TOP3_신호": top3_desc,
+        # v32.3: 청구서 4개 (장기추세·랠리질·거래량·충격모듈)
+        "장기추세": _regime,
+        "MA50_MA200": (f"{_ma50:,.0f} / {_ma200:,.0f}" if (pd.notna(_ma50) and pd.notna(_ma200)) else "N/A"),
+        "랠리질": {"야간20일": f"{_rally_on20:+.1f}%", "주간20일": f"{_rally_id20:+.1f}%", "취약": bool(_rally_fragile)},
+        "거래량": (f"SOXX {_vol_now/1e6:,.1f}M / 20일평균 {_vol_ma20/1e6:,.1f}M ({_vol_ratio:.2f}×)" if pd.notna(_vol_ratio) else "N/A"),
+        "충격모듈": (f"🔴 충격일 — SOX {_sret_now:+.2f}% / VIX {_vchg_now:+.1f}%" if _shock_now else "해당 없음"),
         # v31: 3단계 저점/고점 + 캔들 5단계 + 추세 필터
         "추세": "상승 (MA20 위)" if _trend_up else "하락 (MA20 아래)",
         "저점_3단계": _fired_low_tiers,
@@ -1554,6 +1696,9 @@ try:
         "[역할] 반도체(SOX) 지수 투자자를 돕는 시장 분석가.",
         "[배경] 2000년과 2026년 SOX 파동 유사성(규모는 닮음, 속도는 느림). 목표 10,638/12,928.",
         "지금 박스는 급등 전 정상 조정. 관건은 '언제 돌파가 나오는지'.",
+        "[용어] VIX기간구조 = VIX/VIX3M-1 → 음수=콘탱고(정상·안정), 양수=백워데이션(단기 공포).",
+        "[용어] '가속도 N배' = burst 목표 도달에 필요한 속도가 현재의 N배라는 뜻(느린 속도라는 뜻이 아님).",
+        "[해석 규칙] VIX 20 미만 국면의 충격일은 과거에 3~5일 추가 약세가 잦았음. MA200 아래면 상승을 '반등'으로 표현.",
         "",
         "[모델 출력]",
         json.dumps(summary, ensure_ascii=False, indent=2),
@@ -1596,7 +1741,7 @@ try:
         "targets": {"grind": round(grind_target), "burst": round(burst_target),
                     "bandLo": round(target_lo), "bandHi": round(target_hi)},
         "scenarios": {"grind": round(p_grind, 3), "burst": round(p_burst, 3), "break": round(p_break, 3)},
-        "burst": {"score": int(_bt_score), "state": _bt_state,
+        "burst": {"score": int(_bt_score), "max": len(_bt_show), "state": _bt_state,
                   "flags": [{"name": n, "on": bool(f)} for n, f in zip(_bt_show, _bt_flags)]},
         "judgment": judgment, "topVerdict": top_verdict,
         "breadth": {"above": int(_breadth_above), "n": int(_breadth_n), "pct": round(_breadth_pct)},
@@ -1604,6 +1749,22 @@ try:
         "vix": (round(float(_vix_now_out), 1) if pd.notna(_vix_now_out) else None),
         "vixTerm": (round(float(vix_term_now), 1) if pd.notna(vix_term_now) else None),
         "cmf": (round(float(cmf_now), 2) if pd.notna(cmf_now) else None),
+        # v32.3: 장기추세·랠리 질·거래량·충격 모듈
+        "regime": {"ma50": (round(_ma50, 1) if pd.notna(_ma50) else None),
+                   "ma200": (round(_ma200, 1) if pd.notna(_ma200) else None),
+                   "state": _regime},
+        "rally": {"on5": (round(_rally_on5, 2) if pd.notna(_rally_on5) else None),
+                  "id5": (round(_rally_id5, 2) if pd.notna(_rally_id5) else None),
+                  "on20": (round(_rally_on20, 2) if pd.notna(_rally_on20) else None),
+                  "id20": (round(_rally_id20, 2) if pd.notna(_rally_id20) else None),
+                  "fragile": bool(_rally_fragile)},
+        "volume": {"soxx": (round(_vol_now / 1e6, 1) if pd.notna(_vol_now) else None),
+                   "ma20": (round(_vol_ma20 / 1e6, 1) if pd.notna(_vol_ma20) else None),
+                   "ratio": (round(float(_vol_ratio), 2) if pd.notna(_vol_ratio) else None)},
+        "shock": ({"active": True, "soxRet": round(float(_sret_now), 2),
+                   "vixChg": round(float(_vchg_now), 1),
+                   "nAll": _shock_info["n_all"], "nQuad": _shock_info["n_quad"],
+                   "quad": _shock_info["quad"]} if (_shock_now and _shock_info) else {"active": False}),
         "tier": {"low": _fired_low_tiers, "high": _fired_high_tiers},
         "candle": {"trendUp": bool(_trend_up),
                    "low": [f"{_nm} ({_p5}%)" for _p5, _nm in _fired_low_active],

@@ -189,18 +189,22 @@ function renderHome(){
     <div class="bars">${bar("grind", d.scenarios?.grind)}${bar("burst", d.scenarios?.burst)}${bar("break", d.scenarios?.break)}</div>`));
 
   const fl = (d.burst?.flags || []).map(f => `<span class="chip ${f.on ? "on" : "off"}">${f.on ? "✅" : "❌"} ${esc(f.name)}</span>`).join("");
-  parts.push(card(`🔥 burst 트리거 ${d.burst?.score ?? "?"}/5`, `<div class="chips">${fl}</div><div class="sub">${esc(d.burst?.state || "")}</div>`));
+  parts.push(card(`🔥 burst 트리거 ${d.burst?.score ?? "?"}/${d.burst?.max ?? 6}`, `<div class="chips">${fl}</div><div class="sub">${esc(d.burst?.state || "")}</div>`));
 
   parts.push(card("📢 판정", `
     <div class="kv"><span>신호</span><b>${esc(d.judgment || "-")}</b></div>
-    <div class="kv"><span>단기고점</span><b>${esc(d.topVerdict || "-")}</b></div>`));
+    <div class="kv"><span>단기고점</span><b>${esc(d.topVerdict || "-")}</b></div>
+    ${d.regime?.state ? `<div class="kv"><span>장기추세</span><b>${esc(d.regime.state)}</b></div>` : ""}
+    ${d.rally ? `<div class="kv"><span>랠리질</span><b>${d.rally.fragile ? "⚠️ 취약 (야간 매도)" : "보통"}</b></div>` : ""}
+    ${d.shock?.active ? `<div class="kv"><span>충격모듈</span><b>🔴 발동 (n=${d.shock.nQuad ?? "-"})</b></div>` : ""}`));
 
   parts.push(card("📈 핵심 지표", `
     <div class="kv"><span>RSI</span><b>${d.rsi ?? "-"}</b></div>
     <div class="kv"><span>시장폭</span><b>${d.breadth?.above ?? "-"}/${d.breadth?.n ?? "-"} (${d.breadth?.pct ?? "-"}%)</b></div>
     <div class="kv"><span>VIX</span><b>${d.vix ?? "-"}</b></div>
     <div class="kv"><span>VIX 기간구조</span><b>${d.vixTerm ?? "-"}%</b></div>
-    <div class="kv"><span>SOXX CMF</span><b>${d.cmf ?? "-"}</b></div>`));
+    <div class="kv"><span>SOXX CMF</span><b>${d.cmf ?? "-"}</b></div>
+    ${d.volume?.ratio != null ? `<div class="kv"><span>거래량 (20일比)</span><b>${d.volume.ratio}×</b></div>` : ""}`));
 
   parts.push(card("⭐ 저점/고점 3단계", `
     <div class="sub">저점</div><ul>${liList(d.tier?.low)}</ul>
